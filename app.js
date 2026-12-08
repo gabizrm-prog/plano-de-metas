@@ -27,6 +27,7 @@
       const s = saved.sections.find((x) => x.id === sec.id);
       if (s && Array.isArray(s.rows)) sec.rows = s.rows;
     });
+    out.agenda = Array.isArray(saved.agenda) ? saved.agenda : clone(SEED.agenda);
     out.updatedAt = saved.updatedAt;
     return out;
   }
@@ -164,6 +165,8 @@
             <li><span class="stats__num">${done}</span><span>concluídas</span></li>
             <li><span class="stats__num">${filledTabs}/13</span><span>abas com conteúdo</span></li>
           </ul>
+
+          ${todayPanel()}
 
           <h2 class="stack-title stack-title--sm"><span class="tag-box tag-box--pink">A jornada</span></h2>
           <div class="track">
@@ -363,7 +366,8 @@
       if (route.last !== b) filter = "all";
       route.last = b;
       renderSection(b);
-    } else if (a === "todas") { route.last = "todas"; app.innerHTML = renderIndex(false); }
+    } else if (a === "agenda") { route.last = "agenda"; renderAgenda(); }
+    else if (a === "todas") { route.last = "todas"; app.innerHTML = renderIndex(false); }
     else { route.last = "home"; renderHome(); }
     document.querySelectorAll("[data-route]").forEach((el) => el.classList.toggle("is-active", el.dataset.route === (route.last || "home")));
     closeMenu();
@@ -374,6 +378,8 @@
   /* ---------- interações ---------- */
   const order = ["todo", "doing", "done", "paused"];
   app.addEventListener("click", (e) => {
+    const ag = e.target.closest("[data-ag-toggle],[data-ag-edit],[data-ag-add],[data-ag-week],[data-ag-cat]");
+    if (ag) return agendaClick(ag);
     const t = e.target.closest("[data-cycle],[data-lvl],[data-res],[data-filter],[data-add],[data-edit]");
     if (!t) return;
     if (t.dataset.cycle) {
@@ -402,8 +408,206 @@
     }
   });
   app.addEventListener("keydown", (e) => {
-    if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-edit]")) { e.preventDefault(); e.target.click(); }
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-edit],[data-ag-edit]")) { e.preventDefault(); e.target.click(); }
   });
+
+  /* ---------- agenda ---------- */
+  const CATS = {
+    trabalho: { label: "trabalho", icon: "💼", cls: "cat--trabalho" },
+    tarefa:   { label: "tarefa",   icon: "✅", cls: "cat--tarefa" },
+    pessoal:  { label: "pessoal",  icon: "🌸", cls: "cat--pessoal" },
+    estudo:   { label: "estudo",   icon: "📚", cls: "cat--estudo" }
+  };
+  const REPEAT = { none: "não repete", daily: "todo dia", weekdays: "dias úteis (seg–sex)", weekly: "toda semana" };
+  const DOW = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const pad = (n) => String(n).padStart(2, "0");
+  const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const todayIso = () => iso(new Date());
+  let weekOffset = 0;
+  let agCat = "all";
+
+  function occursOn(it, ds) {
+    if (!it.date) return false;
+    if (it.repeat === "none" || !it.repeat) return it.date === ds;
+    if (ds < it.date) return false;
+    if ((it.skip || []).includes(ds)) return false;
+    const dow = parse(ds).getDay();
+    if (it.repeat === "daily") return true;
+    if (it.repeat === "weekdays") return dow >= 1 && dow <= 5;
+    if (it.repeat === "weekly") return dow === parse(it.date).getDay();
+    return false;
+  }
+  const isDone = (it, ds) => !!(it.done && it.done[ds]);
+  function itemsOn(ds, cat = "all") {
+    return state.agenda
+      .filter((it) => occursOn(it, ds) && (cat === "all" || it.cat === cat))
+      .sort((a, b) => (a.start || "99:99").localeCompare(b.start || "99:99"));
+  }
+  function agItem(it, ds, compact) {
+    const c = CATS[it.cat] || CATS.tarefa;
+    const done = isDone(it, ds);
+    const time = it.start ? `${esc(it.start)}${it.end ? "–" + esc(it.end) : ""}` : "dia todo";
+    return `
+      <li class="ag ${c.cls} ${done ? "ag--done" : ""}">
+        <button class="ag__check" data-ag-toggle="${esc(it.id)}|${ds}" aria-label="${done ? "Desmarcar" : "Marcar como feito"}">${done ? "✓" : ""}</button>
+        <div class="ag__body" data-ag-edit="${esc(it.id)}|${ds}" tabindex="0">
+          <span class="ag__time hand">${time}${it.repeat && it.repeat !== "none" ? ` <span title="repete">↻</span>` : ""}${!compact && it.notes ? ` <span title="tem observações">✎</span>` : ""}</span>
+          <strong class="ag__title">${esc(it.title)}</strong>
+          ${compact && it.notes ? `<small class="ag__notes">${esc(it.notes)}</small>` : ""}
+        </div>
+        ${compact ? `<span class="ag__cat" title="${c.label}">${c.icon}</span>` : ""}
+      </li>`;
+  }
+
+  function todayPanel() {
+    const ds = todayIso();
+    const list = itemsOn(ds);
+    const done = list.filter((it) => isDone(it, ds)).length;
+    return `
+      <div class="panel panel--today">
+        <div class="panel__row">
+          <h3 class="panel__title">📅 Hoje · ${DOW[NOW.getDay()]}, ${NOW.getDate()} ${MONTHS[NOW.getMonth()]}</h3>
+          <a href="#/agenda" class="btn btn--line btn--tiny">Abrir agenda →</a>
+        </div>
+        ${list.length ? `${bar(done / list.length)}<p class="hand today__count">${done} de ${list.length} feitos</p><ul class="ag-list ag-list--today">${list.map((it) => agItem(it, ds, true)).join("")}</ul>`
+          : `<p class="empty">Nada marcado para hoje. <button class="link" data-ag-add="${ds}">Adicionar compromisso</button></p>`}
+      </div>`;
+  }
+
+  function renderAgenda() {
+    const base = new Date(); base.setHours(0, 0, 0, 0);
+    const monday = addDays(base, -((base.getDay() + 6) % 7) + weekOffset * 7);
+    const days = [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(monday, n));
+    const tIso = todayIso();
+    const weekItems = days.flatMap((d) => itemsOn(iso(d), agCat).map((it) => ({ it, ds: iso(d) })));
+    const weekDone = weekItems.filter(({ it, ds }) => isDone(it, ds)).length;
+    const pending = weekItems.filter(({ it, ds }) => !isDone(it, ds) && ds < tIso);
+    const first = days[0], last = days[6];
+    const range = first.getMonth() === last.getMonth()
+      ? `${first.getDate()}–${last.getDate()} ${MONTHS[last.getMonth()]}`
+      : `${first.getDate()} ${MONTHS[first.getMonth()]} – ${last.getDate()} ${MONTHS[last.getMonth()]}`;
+
+    app.innerHTML = `
+      <section class="page-head paper">
+        <div class="pattern pattern--corner" aria-hidden="true"></div>
+        <div class="container">
+          <a href="#/" class="back hand">← painel</a>
+          <h1 class="stack-title stack-title--md">
+            <span class="tag-box">📅 Minha</span>
+            <span class="tag-box tag-box--offset tag-box--lilac">Agenda</span>
+          </h1>
+          <p class="kicker hand">compromissos do trabalho e tarefas do dia a dia</p>
+          <div class="page-head__progress">${bar(weekItems.length ? weekDone / weekItems.length : 0, "bar--light")}<span class="hand">${weekDone} de ${weekItems.length} feitos nesta semana</span></div>
+        </div>
+      </section>
+      <section class="section section--tight paper paper--cream">
+        <div class="tear--top" aria-hidden="true"></div>
+        <div class="container container--wide">
+          <div class="ag-toolbar">
+            <div class="ag-nav">
+              <button class="lvl-btn" data-ag-week="-1" aria-label="Semana anterior">‹</button>
+              <button class="btn btn--line btn--tiny" data-ag-week="0">Hoje</button>
+              <button class="lvl-btn" data-ag-week="1" aria-label="Próxima semana">›</button>
+              <span class="ag-range">${range}</span>
+            </div>
+            <button class="btn btn--cream btn--tiny" data-ag-add="${weekOffset === 0 ? tIso : iso(days[0])}">＋ Novo compromisso</button>
+          </div>
+          <div class="filters filters--ag">
+            ${[["all", "tudo"], ...Object.entries(CATS).map(([k, v]) => [k, `${v.icon} ${v.label}`])].map(([k, l]) =>
+              `<button class="filter ${agCat === k ? "is-active" : ""}" data-ag-cat="${k}">${esc(l)}</button>`).join("")}
+          </div>
+          ${pending.length ? `<p class="ag-alert hand">⚠ ${pending.length} ${pending.length === 1 ? "item ficou pendente" : "itens ficaram pendentes"} em dias anteriores desta semana</p>` : ""}
+          <div class="week">
+            ${days.map((d) => {
+              const ds = iso(d);
+              const list = itemsOn(ds, agCat);
+              return `
+              <div class="day ${ds === tIso ? "day--today" : ""} ${ds < tIso ? "day--past" : ""}">
+                <div class="day__head">
+                  <span class="hand day__dow">${DOW[d.getDay()]}</span>
+                  <span class="day__num">${d.getDate()}</span>
+                  ${ds === tIso ? `<span class="day__tag hand">hoje</span>` : ""}
+                </div>
+                <ul class="ag-list">${list.map((it) => agItem(it, ds, false)).join("")}</ul>
+                <button class="day__add" data-ag-add="${ds}" aria-label="Adicionar em ${DOW[d.getDay()]} ${d.getDate()}">＋ adicionar</button>
+              </div>`;
+            }).join("")}
+          </div>
+        </div>
+      </section>`;
+  }
+
+  function agendaClick(t) {
+    if (t.dataset.agToggle) {
+      const [id, ds] = t.dataset.agToggle.split("|");
+      const it = state.agenda.find((x) => x.id === id);
+      it.done = it.done || {};
+      if (it.done[ds]) delete it.done[ds]; else it.done[ds] = true;
+      save(); rerender();
+      if (it.done[ds]) toast("Feito ✓");
+    } else if (t.dataset.agEdit) {
+      const [id, ds] = t.dataset.agEdit.split("|");
+      openAgendaModal(id, ds);
+    } else if (t.dataset.agAdd) {
+      openAgendaModal(null, t.dataset.agAdd);
+    } else if (t.dataset.agWeek) {
+      const d = Number(t.dataset.agWeek);
+      weekOffset = d === 0 ? 0 : weekOffset + d;
+      rerender();
+    } else if (t.dataset.agCat) {
+      agCat = t.dataset.agCat; rerender();
+    }
+  }
+
+  function openAgendaModal(id, ds) {
+    const it = id ? state.agenda.find((x) => x.id === id) : { date: ds, cat: "trabalho", repeat: "none" };
+    editing = { mode: "agenda", id, ds };
+    document.getElementById("modalKicker").textContent = `📅 Agenda · ${id ? "editar" : "novo compromisso"}`;
+    document.getElementById("modalDelete").hidden = !id;
+    const opt = (obj, cur, lab = (v) => v) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${esc(lab(v))}</option>`).join("");
+    const repeating = id && it.repeat && it.repeat !== "none";
+    mFields.innerHTML = `
+      <label class="field" for="a_title"><span>O quê</span><input type="text" id="a_title" name="title" required value="${esc(it.title || "")}" placeholder="Ex.: reunião de alinhamento"></label>
+      <label class="field field--half" for="a_date"><span>${repeating ? "Começa em" : "Data"}</span><input type="date" id="a_date" name="date" required value="${esc(it.date || ds)}"></label>
+      <label class="field field--half" for="a_cat"><span>Categoria</span><select id="a_cat" name="cat">${opt(CATS, it.cat, (v) => `${v.icon} ${v.label}`)}</select></label>
+      <label class="field field--half" for="a_start"><span>Início</span><input type="time" id="a_start" name="start" value="${esc(it.start || "")}"></label>
+      <label class="field field--half" for="a_end"><span>Fim</span><input type="time" id="a_end" name="end" value="${esc(it.end || "")}"></label>
+      <label class="field" for="a_repeat"><span>Repetir</span><select id="a_repeat" name="repeat">${opt(REPEAT, it.repeat || "none")}</select></label>
+      <label class="field" for="a_notes"><span>Observações</span><textarea id="a_notes" name="notes" rows="3">${esc(it.notes || "")}</textarea></label>
+      ${repeating ? `<p class="field modal__hint">Este compromisso se repete. “Excluir” remove todas as repetições. Para tirar só o dia ${esc(ds.split("-").reverse().join("/"))}: <button type="button" class="link" id="skipOne">pular só este dia</button></p>` : ""}`;
+    const skip = document.getElementById("skipOne");
+    if (skip) skip.onclick = () => {
+      it.skip = [...(it.skip || []), ds];
+      save(); closeModal(); rerender();
+      toast("Dia pulado", "Desfazer", () => { it.skip = it.skip.filter((x) => x !== ds); save(); rerender(); });
+    };
+    modal.showModal();
+    document.getElementById("a_title").focus();
+  }
+
+  function saveAgenda(fd) {
+    const isNew = !editing.id;
+    const it = isNew ? { id: "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) } : state.agenda.find((x) => x.id === editing.id);
+    it.title = String(fd.get("title") || "").trim();
+    it.date = fd.get("date");
+    it.cat = fd.get("cat");
+    it.start = fd.get("start") || "";
+    it.end = fd.get("end") || "";
+    it.repeat = fd.get("repeat") || "none";
+    it.notes = String(fd.get("notes") || "").trim();
+    if (isNew) state.agenda.push(it);
+    save(); closeModal(); rerender(); toast(isNew ? "Compromisso adicionado ✓" : "Salvo ✓");
+  }
+
+  function deleteAgenda() {
+    const at = state.agenda.findIndex((x) => x.id === editing.id);
+    const removed = state.agenda.splice(at, 1)[0];
+    save(); closeModal(); rerender();
+    toast("Compromisso excluído", "Desfazer", () => { state.agenda.splice(at, 0, removed); save(); rerender(); });
+  }
 
   /* ---------- modal ---------- */
   const modal = document.getElementById("modal");
@@ -440,6 +644,7 @@
 
   document.getElementById("modalForm").addEventListener("submit", (e) => {
     e.preventDefault();
+    if (editing.mode === "agenda") return saveAgenda(new FormData(e.target));
     const s = sec(editing.id);
     const fd = new FormData(e.target);
     const r = editing.i === null ? {} : s.rows[editing.i];
@@ -453,6 +658,7 @@
     save(); closeModal(); rerender(); toast("Salvo ✓");
   });
   document.getElementById("modalDelete").addEventListener("click", () => {
+    if (editing.mode === "agenda") return deleteAgenda();
     const s = sec(editing.id);
     const removed = s.rows.splice(editing.i, 1)[0];
     const at = editing.i;
@@ -497,7 +703,7 @@
   });
   document.getElementById("btnReset").addEventListener("click", () => {
     const before = clone(state);
-    state = clone(SEED); save(); rerender();
+    state = clone(SEED); state.agenda = before.agenda; save(); rerender();
     toast("Dados da planilha restaurados", "Desfazer", () => { state = before; save(); rerender(); });
   });
 

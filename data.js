@@ -14,6 +14,10 @@ const STATUS = {
 
 const SEED = {
   owner: "Gabriela Ramos",
+  agenda: [
+    { id: "seed-planejar", title: "Planejar a semana", date: "2026-12-07", start: "08:00", end: "08:30", cat: "tarefa", repeat: "weekly",
+      notes: "Da meta de Organização: planejar a semana de forma estruturada e acompanhar / fechar os pontos." }
+  ],
   sections: [
     {
       id: "visao", num: 1, icon: "🔭", title: "Visão de Futuro",
