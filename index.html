@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plano de Metas 2026–2031 | Gabi Ramos</title>
+  <meta name="theme-color" content="#C92A66">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23C92A66'/%3E%3Crect x='4' y='8' width='24' height='16' fill='%23FCEFE7' transform='rotate(-6 16 16)'/%3E%3Ctext x='16' y='21' font-family='Arial Black,sans-serif' font-size='9' font-weight='900' fill='%23140A0E' text-anchor='middle' transform='rotate(-6 16 16)'%3EMETAS%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Patrick+Hand+SC&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <header class="nav" id="nav">
+    <div class="container nav__inner">
+      <a href="#/" class="logo">gabi <span>metas</span></a>
+      <nav class="nav__links" id="navLinks" aria-label="Seções">
+        <a href="#/" data-route="home">Painel</a>
+        <a href="#/s/carreira" data-route="carreira">Carreira</a>
+        <a href="#/s/tecnicas" data-route="tecnicas">Técnicas</a>
+        <a href="#/s/comportamentais" data-route="comportamentais">Comportamentais</a>
+        <a href="#/s/fora" data-route="fora">Fora da empresa</a>
+        <a href="#/todas" class="nav__cta" data-route="todas">Todas as abas</a>
+      </nav>
+      <button class="nav__toggle" id="navToggle" aria-label="Abrir menu" aria-expanded="false" aria-controls="navLinks">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main id="app"></main>
+
+  <footer class="footer paper paper--night">
+    <div class="tear--top" aria-hidden="true"></div>
+    <div class="container footer__inner">
+      <p class="hand footer__brand">Gabi Ramos · plano 2026–2031</p>
+      <div class="footer__actions">
+        <button class="btn btn--ghost btn--tiny" id="btnExport">Baixar backup</button>
+        <label class="btn btn--ghost btn--tiny" for="fileImport">Restaurar backup</label>
+        <input type="file" id="fileImport" accept="application/json" hidden>
+        <button class="btn btn--ghost btn--tiny" id="btnReset">Voltar aos dados da planilha</button>
+      </div>
+      <p class="footer__note">Tudo o que você edita fica salvo neste navegador.</p>
+    </div>
+  </footer>
+
+  <dialog class="modal" id="modal">
+    <form method="dialog" class="modal__card" id="modalForm">
+      <div class="modal__head">
+        <p class="hand modal__kicker" id="modalKicker"></p>
+        <button type="button" class="modal__close" id="modalClose" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal__fields" id="modalFields"></div>
+      <div class="modal__actions">
+        <button type="button" class="btn btn--danger btn--tiny" id="modalDelete">Excluir</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn--line btn--tiny" id="modalCancel">Cancelar</button>
+        <button type="submit" class="btn btn--cream btn--tiny" value="save">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
