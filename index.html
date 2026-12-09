@@ -40,8 +40,9 @@
         <label class="btn btn--ghost btn--tiny" for="fileImport">Restaurar backup</label>
         <input type="file" id="fileImport" accept="application/json" hidden>
         <button class="btn btn--ghost btn--tiny" id="btnReset">Voltar às metas da planilha</button>
+        <button class="btn btn--ghost btn--tiny" id="btnSync">Conectar salvamento online</button>
       </div>
-      <p class="footer__note">Tudo o que você edita fica salvo neste navegador.</p>
+      <p class="footer__note" id="syncNote">Buscando dados online…</p>
     </div>
   </footer>
 
@@ -64,6 +65,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="data.js?v=2"></script>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

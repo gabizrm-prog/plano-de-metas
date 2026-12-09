@@ -34,6 +34,131 @@
   function save() {
     state.updatedAt = new Date().toISOString();
     localStorage.setItem(KEY, JSON.stringify(state));
+    localStorage.setItem(PENDING_KEY, "1");
+    schedulePush();
+  }
+
+  /* ---------- salvamento online (arquivo dados.json no GitHub, branch "dados") ----------
+     Qualquer navegador LÊ os dados (repo público). Para GRAVAR, o navegador precisa
+     de um token do GitHub (colado uma vez em "Conectar salvamento online"). */
+  const SYNC = { repo: "gabizrm-prog/plano-de-metas", branch: "dados", file: "dados.json" };
+  const TOKEN_KEY = "gabi-plano-metas-token";
+  const PENDING_KEY = "gabi-plano-metas-pendente";
+  const API = `https://api.github.com/repos/${SYNC.repo}/contents/${SYNC.file}`;
+  let remoteSha = null, pushTimer = null, pushing = false, pushAgain = false;
+  const token = () => localStorage.getItem(TOKEN_KEY) || "";
+  const pending = () => localStorage.getItem(PENDING_KEY) === "1";
+  const stamp = (s) => (s && s.updatedAt ? Date.parse(s.updatedAt) || 0 : 0);
+  const ghHeaders = () => {
+    const h = { Accept: "application/vnd.github+json" };
+    if (token()) h.Authorization = `Bearer ${token()}`;
+    return h;
+  };
+  const b64encode = (str) => {
+    let bin = "";
+    new TextEncoder().encode(str).forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin);
+  };
+  const b64decode = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+
+  async function fetchRemote() {
+    const r = await fetch(`${API}?ref=${SYNC.branch}&t=${Date.now()}`, { headers: ghHeaders(), cache: "no-store" });
+    if (r.status === 404) { remoteSha = null; return null; }
+    if (r.status === 401) { const e = new Error("auth"); e.auth = true; throw e; }
+    if (!r.ok) throw new Error(String(r.status));
+    const j = await r.json();
+    remoteSha = j.sha;
+    return JSON.parse(b64decode(j.content));
+  }
+
+  // busca a versão online; se for mais nova que a deste navegador, passa a usar ela
+  async function pull() {
+    if (token() && pending()) return push(); // alterações daqui ainda não enviadas
+    setSync("loading");
+    try {
+      const remote = await fetchRemote();
+      if (remote && Array.isArray(remote.sections) && stamp(remote) > stamp(state)) {
+        state = mergeSchema(remote);
+        localStorage.setItem(KEY, JSON.stringify(state));
+        if (!document.getElementById("modal").open) rerender();
+      } else if (token() && (!remote || stamp(state) > stamp(remote))) {
+        return push();
+      }
+      setSync(token() ? "ok" : "read");
+    } catch (e) { setSync(e.auth ? "auth" : "off"); }
+  }
+
+  function schedulePush(delay = 1200) {
+    if (!token()) { setSync("local"); return; }
+    setSync("saving");
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(push, delay);
+  }
+
+  async function push() {
+    if (!token()) return;
+    if (pushing) { pushAgain = true; return; }
+    pushing = true;
+    setSync("saving");
+    try {
+      await fetchRemote(); // pega o sha atual do arquivo
+      const body = {
+        message: `dados: ${new Date().toLocaleString("pt-BR")}`,
+        content: b64encode(JSON.stringify(state, null, 1)),
+        branch: SYNC.branch,
+      };
+      if (remoteSha) body.sha = remoteSha;
+      const r = await fetch(API, { method: "PUT", headers: { ...ghHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if ([401, 403, 404].includes(r.status)) { setSync("auth"); return; }
+      if (r.status === 409 || r.status === 422) { pushAgain = true; return; } // sha mudou no meio: tenta de novo
+      if (!r.ok) throw new Error(String(r.status));
+      remoteSha = (await r.json()).content.sha;
+      localStorage.removeItem(PENDING_KEY);
+      setSync("ok");
+    } catch (e) {
+      setSync(e.auth ? "auth" : "error");
+    } finally {
+      pushing = false;
+      if (pushAgain) { pushAgain = false; schedulePush(800); }
+    }
+  }
+
+  function setSync(kind) {
+    const note = document.getElementById("syncNote");
+    const btn = document.getElementById("btnSync");
+    if (!note || !btn) return;
+    const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const msgs = {
+      loading: "Buscando dados online…",
+      saving: "Salvando online…",
+      ok: `☁ Salvo online · ${hora} — aparece em qualquer navegador.`,
+      read: "☁ Mostrando os dados online. Para editar daqui e salvar online, conecte este navegador.",
+      local: "⚠ Alteração salva só neste navegador. Conecte o salvamento online para aparecer nos outros.",
+      auth: "⚠ Token inválido ou sem permissão de escrita. Conecte de novo.",
+      off: "⚠ Sem conexão com os dados online — usando o que está salvo neste navegador.",
+      error: "⚠ Não deu para salvar online agora. Vou tentar de novo na próxima alteração.",
+    };
+    note.textContent = msgs[kind] || "";
+    btn.textContent = token() ? "Desconectar este navegador" : "Conectar salvamento online";
+  }
+
+  function wireSync() {
+    document.getElementById("btnSync").addEventListener("click", () => {
+      if (token()) {
+        localStorage.removeItem(TOKEN_KEY);
+        setSync("read");
+        toast("Navegador desconectado (os dados online continuam lá)");
+        return;
+      }
+      const t = (prompt("Cole aqui o token do GitHub (só precisa fazer isso uma vez em cada navegador):") || "").trim();
+      if (!t) return;
+      localStorage.setItem(TOKEN_KEY, t);
+      toast("Conectado ✓");
+      pull();
+    });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !pushing) pull(); });
+    addEventListener("online", () => pull());
+    pull();
   }
 
   /* ---------- utilidades ---------- */
@@ -719,4 +844,5 @@
   addEventListener("scroll", () => nav.classList.toggle("is-scrolled", scrollY > 20), { passive: true });
 
   route();
+  wireSync();
 })();
