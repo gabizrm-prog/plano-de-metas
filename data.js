@@ -217,12 +217,13 @@ const SEED = {
         { key: "nome", label: "Nome", type: "text", title: true },
         { key: "papel", label: "Papel", type: "text", badge: true },
         { key: "contato", label: "Contato / telefone", type: "text" },
+        { key: "linkedin", label: "LinkedIn", type: "url" },
         { key: "aprender", label: "O que quero aprender", type: "textarea" },
         { key: "aplicar", label: "Onde preciso aplicar", type: "textarea" },
         { key: "frequencia", label: "Frequência", type: "text" }
       ],
       rows: [
-        { nome: "Cida Terci", papel: "Mentora de carreira" }
+        { nome: "Cida Terci", papel: "Mentora de carreira", linkedin: "https://www.linkedin.com/in/cida-terci" }
       ]
     },
     {

@@ -27,6 +27,9 @@
       const s = saved.sections.find((x) => x.id === sec.id);
       if (s && Array.isArray(s.rows)) sec.rows = s.rows;
     });
+    // preenche o LinkedIn da Cida em dados salvos antes de o campo existir
+    const cida = (out.sections.find((s) => s.id === "conselho")?.rows || []).find((r) => /cida terci/i.test(r.nome || ""));
+    if (cida && !cida.linkedin) cida.linkedin = "https://www.linkedin.com/in/cida-terci";
     out.agenda = Array.isArray(saved.agenda) ? saved.agenda : clone(SEED.agenda);
     out.updatedAt = saved.updatedAt;
     return out;
@@ -353,7 +356,13 @@
   const addBtn = (s, label = "Adicionar") => `<button class="add-card" data-add="${s.id}"><span>＋</span>${esc(label)}</button>`;
   const fieldList = (s, r, skip) => s.fields
     .filter((f) => !skip.includes(f.key) && !isEmpty(r[f.key]))
-    .map((f) => `<div class="kv"><dt>${esc(f.label)}</dt><dd>${esc(r[f.key])}</dd></div>`).join("");
+    .map((f) => {
+      const v = String(r[f.key]);
+      const dd = f.type === "url" && /^https?:\/\//i.test(v)
+        ? `<a href="${esc(v)}" target="_blank" rel="noopener">Ver perfil ↗</a>`
+        : esc(v);
+      return `<div class="kv"><dt>${esc(f.label)}</dt><dd>${dd}</dd></div>`;
+    }).join("");
 
   const LAYOUTS = {
     qa(s) {
@@ -505,6 +514,7 @@
   app.addEventListener("click", (e) => {
     const ag = e.target.closest("[data-ag-toggle],[data-ag-edit],[data-ag-add],[data-ag-week],[data-ag-cat]");
     if (ag) return agendaClick(ag);
+    if (e.target.closest("a[href]")) return; // links (ex.: LinkedIn) abrem sem abrir o editor
     const t = e.target.closest("[data-cycle],[data-lvl],[data-res],[data-filter],[data-add],[data-edit]");
     if (!t) return;
     if (t.dataset.cycle) {
